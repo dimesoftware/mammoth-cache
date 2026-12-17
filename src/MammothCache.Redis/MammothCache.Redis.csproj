@@ -9,7 +9,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\MammothCache\MammothCache.csproj" />
+		<ProjectReference Include="..\MammothCache.InMemory\MammothCache.InMemory.csproj" />
 	</ItemGroup>
 
 </Project>

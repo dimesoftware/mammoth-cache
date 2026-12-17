@@ -9,11 +9,7 @@ dotnet add package MammothCache.InMemory
 ```
 
 ```csharp
-using MammothCache;
-using Microsoft.Extensions.Caching.Memory;
-
-builder.Services.AddMemoryCache();
-builder.Services.AddSingleton<ICache>(sp => new InMemoryCacheDecorator(sp.GetRequiredService<IMemoryCache>()));
+builder.Services.AddMammothCache(cache => cache.WithInMemory());
 ```
 
 Inject `ICache` wherever the cache is used.

@@ -5,7 +5,11 @@ A framework agnostic `ICache` interface: one API for reading and writing a cache
 The code that uses the cache references this package. The project that wires up the application adds a provider:
 
 - [MammothCache.InMemory](https://www.nuget.org/packages/MammothCache.InMemory) on top of `IMemoryCache`
-- [MammothCache.Redis](https://www.nuget.org/packages/MammothCache.Redis) on top of StackExchange.Redis
+- [MammothCache.Redis](https://www.nuget.org/packages/MammothCache.Redis) on top of StackExchange.Redis, optionally with a memory cache in front
+
+```csharp
+builder.Services.AddMammothCache(cache => cache.WithRedis(connectionString).WithMemoryLayer());
+```
 
 ## Usage
 

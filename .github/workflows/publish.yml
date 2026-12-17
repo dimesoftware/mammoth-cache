@@ -128,19 +128,38 @@ jobs:
           fi
           ls artifacts
 
-      # A decorator package released on its own depends on MammothCache at the version in the repo, so that version must
-      # already be on nuget.org. Otherwise nobody could install the decorator package.
-      - name: Check MammothCache is published
-        if: steps.version.outputs.package != '' && steps.version.outputs.package != 'MammothCache'
+      # A package released on its own depends on the other packages in src/ it references, directly or through each
+      # other, at their versions in the repo, so those versions must already be on nuget.org. Otherwise nobody could
+      # install the package. MammothCache.Redis, for instance, needs MammothCache.InMemory,
+      # MammothCache.Extensions.DependencyInjection and MammothCache.
+      - name: Check its dependencies are published
+        if: steps.version.outputs.package != ''
+        env:
+          PACKAGE: ${{ steps.version.outputs.package }}
         run: |
-          CORE_VERSION=$(dotnet msbuild src/MammothCache/MammothCache.csproj -getProperty:Version)
+          set -o pipefail
+          pending=("$PACKAGE")
+          declare -A seen=()
+          missing=0
+          while (( ${#pending[@]} )); do
+            current="${pending[0]}"
+            pending=("${pending[@]:1}")
+            references=$(dotnet msbuild "src/$current/$current.csproj" -getItem:ProjectReference | jq -r '.Items.ProjectReference[]?.Filename')
+            for reference in $references; do
+              [[ -n "${seen[$reference]:-}" ]] && continue
+              seen[$reference]=1
+              pending+=("$reference")
 
-          # nuget.org answers 404 for a version that was never published. Its URLs are lowercase.
-          URL="https://api.nuget.org/v3-flatcontainer/mammothcache/${CORE_VERSION,,}/mammothcache.nuspec"
-          if ! curl --silent --fail --output /dev/null "$URL"; then
-            echo "::error::This package depends on MammothCache $CORE_VERSION, which is not on nuget.org. Release MammothCache $CORE_VERSION first."
-            exit 1
-          fi
+              version=$(dotnet msbuild "src/$reference/$reference.csproj" -getProperty:Version)
+              # nuget.org answers 404 for a version that was never published. Its URLs are lowercase.
+              url="https://api.nuget.org/v3-flatcontainer/${reference,,}/${version,,}/${reference,,}.nuspec"
+              if ! curl --silent --fail --output /dev/null "$url"; then
+                echo "::error::$PACKAGE depends on $reference $version, which is not on nuget.org. Release $reference $version first."
+                missing=1
+              fi
+            done
+          done
+          exit $missing
 
       - uses: actions/upload-artifact@v7
         with:
