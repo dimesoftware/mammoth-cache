@@ -7,6 +7,8 @@ namespace MammothCache
 {
     public partial class RedisCacheDecorator
     {
+        private static readonly JsonSerializerOptions SharedSerializationOptions = SerializationOptions;
+
         public static JsonSerializerOptions SerializationOptions
         {
             get
@@ -23,10 +25,10 @@ namespace MammothCache
         }
 
         public virtual void Set<T>(string key, T value, TimeSpan? expiry)
-            => _cache.StringSet(GetKey(key), JsonSerializer.Serialize(value, SerializationOptions), expiry, false);
+            => _cache.StringSet(GetKey(key), JsonSerializer.Serialize(value, SharedSerializationOptions), expiry, false);
 
         public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null)
-            => _cache.StringSetAsync(GetKey(key), JsonSerializer.Serialize(value, SerializationOptions), expiry, false);
+            => _cache.StringSetAsync(GetKey(key), JsonSerializer.Serialize(value, SharedSerializationOptions), expiry, false);
 
         public virtual void Set<T>(string key, T value, DateTimeOffset expiresAt)
         {
@@ -37,7 +39,7 @@ namespace MammothCache
                 return;
             }
 
-            _cache.StringSet(GetKey(key), JsonSerializer.Serialize(value, SerializationOptions), expiry, false);
+            _cache.StringSet(GetKey(key), JsonSerializer.Serialize(value, SharedSerializationOptions), expiry, false);
         }
 
         public async Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt)
@@ -49,7 +51,7 @@ namespace MammothCache
                 return;
             }
 
-            await _cache.StringSetAsync(GetKey(key), JsonSerializer.Serialize(value, SerializationOptions), expiry, false);
+            await _cache.StringSetAsync(GetKey(key), JsonSerializer.Serialize(value, SharedSerializationOptions), expiry, false);
         }
     }
 }

@@ -22,7 +22,7 @@ namespace MammothCache.Redis.Tests
         public async Task DisposeAsync()
         {
             foreach (System.Net.EndPoint endpoint in _redis.Redis.GetEndPoints())
-                foreach (RedisKey key in _redis.Redis.GetServer(endpoint).Keys(pattern: _prefix + "*"))
+                foreach (RedisKey key in _redis.Redis.GetServer(endpoint).Keys(pattern: "*" + _prefix + "*"))
                     await _redis.Database.KeyDeleteAsync(key);
         }
 
@@ -235,6 +235,37 @@ namespace MammothCache.Redis.Tests
 
             Assert.False(_cache.Contains(Key("customer:1")));
             Assert.True(_cache.Contains(Key("order:1")));
+        }
+
+        [Fact]
+        public async Task RemoveAsync_WildcardWithGlobCharacters_RemovesOnlyTheLiteralPrefix()
+        {
+            await _cache.SetAsync(Key("a*b:1"), 1);
+            await _cache.SetAsync(Key("axb:1"), 2);
+            await _cache.SetAsync(Key("a?b:1"), 3);
+            await _cache.SetAsync(Key("a[x]b:1"), 4);
+
+            await _cache.RemoveAsync(Key("a*b:"), exactMatch: false);
+            await _cache.RemoveAsync(Key("a[x]b:"), exactMatch: false);
+
+            Assert.False(await _cache.ContainsAsync(Key("a*b:1")));
+            Assert.True(await _cache.ContainsAsync(Key("axb:1")));
+            Assert.True(await _cache.ContainsAsync(Key("a?b:1")));
+            Assert.False(await _cache.ContainsAsync(Key("a[x]b:1")));
+        }
+
+        [Fact]
+        public async Task RemoveAsync_ManyOnAPrefixedDecorator_RemovesThePrefixedKeys()
+        {
+            RedisCacheDecorator prefixed = new PrefixedRedisCacheDecorator(_redis.Redis);
+            string app = "app:" + _prefix;
+            await prefixed.SetAsync(_prefix + "a", 1);
+            await _cache.SetAsync(Key("a"), 2);
+
+            await prefixed.RemoveAsync([_prefix + "a"]);
+
+            Assert.False(await _redis.Database.KeyExistsAsync(app + "a"));
+            Assert.True(await _cache.ContainsAsync(Key("a")));
         }
 
         [Fact]

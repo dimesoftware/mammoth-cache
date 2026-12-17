@@ -223,13 +223,67 @@ namespace MammothCache.Redis.Tests
         }
 
         [Fact]
-        public async Task RemoveAsync_ManyWithoutServers_DeletesNothing()
+        public async Task RemoveAsync_ManyWithSeveralServers_DeletesOnce()
+        {
+            _redis.AddServer(6379);
+            _redis.AddServer(6380);
+
+            await _redis.Cache().RemoveAsync(["a", "b"]);
+
+            _redis.Database.Verify(x => x.KeyDeleteAsync(It.IsAny<RedisKey[]>(), It.IsAny<CommandFlags>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task RemoveAsync_ManyWithoutServersListed_StillDeletes()
         {
             _redis.Redis.Setup(x => x.GetEndPoints(It.IsAny<bool>())).Returns([]);
 
             await _redis.Cache().RemoveAsync(["a"]);
 
+            _redis.Database.Verify(x => x.KeyDeleteAsync(It.IsAny<RedisKey[]>(), It.IsAny<CommandFlags>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task RemoveAsync_NoKeys_DoesNotCallRedis()
+        {
+            await _redis.Cache().RemoveAsync([]);
+
             _redis.Database.Verify(x => x.KeyDeleteAsync(It.IsAny<RedisKey[]>(), It.IsAny<CommandFlags>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("customer*", "customer\\**")]
+        [InlineData("customer?", "customer\\?*")]
+        [InlineData("customer[1]", "customer\\[1\\]*")]
+        [InlineData("back\\slash", "back\\\\slash*")]
+        [InlineData("plain:key", "plain:key*")]
+        public async Task RemoveAsync_Wildcard_EscapesGlobCharactersInTheKey(string key, string pattern)
+        {
+            Mock<IServer> server = _redis.AddServer(6379);
+
+            await _redis.Cache().RemoveAsync(key, exactMatch: false);
+
+            server.Verify(x => x.Keys(It.IsAny<int>(), pattern, It.IsAny<int>(), It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CommandFlags>()), Times.Once);
+        }
+
+        [Fact]
+        public void Remove_Wildcard_EscapesGlobCharactersInTheKey()
+        {
+            Mock<IServer> server = _redis.AddServer(6379);
+
+            _redis.Cache().Remove("a*b", exactMatch: false);
+
+            server.Verify(x => x.Keys(It.IsAny<int>(), "a\\*b*", It.IsAny<int>(), It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CommandFlags>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task SetAsync_ChangingTheReturnedSerializationOptions_DoesNotChangeWhatIsStored()
+        {
+            RedisCacheDecorator.SerializationOptions.WriteIndented = true;
+
+            await _redis.Cache().SetAsync("customer", new Customer { Name = "Customer 1" });
+
+            _redis.Database.Verify(x => x.StringSetAsync("customer", "{\"Name\":\"Customer 1\"}", null, false, When.Always, CommandFlags.None), Times.Once);
         }
 
         [Fact]

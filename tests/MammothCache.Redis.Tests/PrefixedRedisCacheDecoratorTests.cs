@@ -98,5 +98,13 @@ namespace MammothCache.Redis.Tests
 
             server.Verify(x => x.Keys(It.IsAny<int>(), "app:customer*", It.IsAny<int>(), It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CommandFlags>()), Times.Once);
         }
+    
+        [Fact]
+        public async Task RemoveAsyncMany_UsesTheOverriddenKeys()
+        {
+            await _redis.PrefixedCache().RemoveAsync(["a", "b"]);
+
+            _redis.Database.Verify(x => x.KeyDeleteAsync(It.Is<RedisKey[]>(keys => keys.Select(k => (string)k!).SequenceEqual(new[] { "app:a", "app:b" })), CommandFlags.None), Times.Once);
+        }
     }
 }

@@ -484,6 +484,34 @@ namespace MammothCache.InMemory.Tests
         }
 
         [Fact]
+        public void Set_ChangingTheReturnedSerializationOptions_DoesNotChangeWhatIsStored()
+        {
+            InMemoryCacheDecorator.SerializationOptions.WriteIndented = true;
+
+            _cache.Set("customer", new Customer { Name = "Customer 1" });
+
+            Assert.DoesNotContain("\n", (string)_memory.Get("customer")!);
+        }
+
+        [Fact]
+        public async Task Set_ManyTypesInParallel_AllStored()
+        {
+            await Task.WhenAll(Enumerable.Range(0, 300).Select(i => Task.Run(() =>
+            {
+                if (i % 3 == 0)
+                    _cache.Set($"key-{i}", new Customer { Name = $"Customer {i}" });
+                else if (i % 3 == 1)
+                    _cache.Set($"key-{i}", new Order { Number = i });
+                else
+                    _cache.Set($"key-{i}", new List<int> { i });
+            })));
+
+            Assert.Equal("Customer 0", _cache.Get<Customer>("key-0")!.Name);
+            Assert.Equal(1, _cache.Get<Order>("key-1")!.Number);
+            Assert.Equal([2], _cache.Get<List<int>>("key-2")!);
+        }
+
+        [Fact]
         public async Task Set_ManyKeysInParallel_AllStored()
         {
             await Task.WhenAll(Enumerable.Range(0, 500).Select(i => Task.Run(() => _cache.Set($"key-{i}", i))));
