@@ -1,34 +1,36 @@
-# MammotCache
+# MammothCache
 
-A caching library that provides mammoth-sized caching capabilities, just like the extinct mammoth.
- 
-More seriously though, this library is mostly a decorator that wraps existing caching frameworks and exposes a single API.
+A framework agnostic `ICache` interface: one API for reading and writing a cache, whatever is underneath.
 
-## About this project
+The code that uses the cache references this package. The project that wires up the application adds a provider:
 
-This project provides a framework agnostic `ICache` interface which contains a set of methods such as `Set<T>` and `Get<T>`. The project also includes implementations of the `ICache`, such as the `InMemoryCache` class.
+- [MammothCache.InMemory](https://www.nuget.org/packages/MammothCache.InMemory) on top of `IMemoryCache`
+- [MammothCache.Redis](https://www.nuget.org/packages/MammothCache.Redis) on top of StackExchange.Redis
 
-The primary goal of this project is to decorate existing caching frameworks and abstract the underlying implementations, which may vary greatly. For instance, during development, you may want to use an **in-memory** cache. However, this rarely suffices for production purposes, where you might want to consider **Redis**, just to name one. 
+## Usage
 
-Without having to redesign the application, you can create a wrapper of your preferred caching framework and inject it into the application with the `ICache` interface.
-	
-## Installation
+```csharp
+public sealed class CustomerService(ICache cache, ICustomerRepository repository)
+{
+    public async Task<List<Customer>> GetAllAsync()
+    {
+        List<Customer>? customers = await cache.GetAsync<List<Customer>>("customers");
+        if (customers is not null)
+            return customers;
 
-Use the base package to use throughout your application:
+        customers = await repository.GetAllAsync();
+        await cache.SetAsync("customers", customers, DateTimeOffset.UtcNow.AddMinutes(5));
+        return customers;
+    }
+}
+```
 
-`dotnet add package MammothCache`
+`SetAsync` takes no expiry, a `TimeSpan` (sliding in memory) or a `DateTimeOffset` (a fixed moment). `RemoveAsync` removes one key or several.
 
-In the startup class of your application, add any of the following packages:
+## More
 
-- MammothCache.InMemory
-- MammotCache.Redis
+Expiry, removing by prefix, prefixed keys, a memory cache in front of Redis and testing: see the [full guide](https://github.com/dimesoftware/mammoth-cache#readme).
 
-
-## Contributing
-
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
-Please make sure to update tests as appropriate.
-
-# License
+## License
 
 [![License](http://img.shields.io/:license-mit-brightgreen.svg?style=flat-square)](http://badges.mit-license.org)
