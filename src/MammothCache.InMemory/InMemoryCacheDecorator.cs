@@ -16,6 +16,8 @@ namespace MammothCache
 
         public IMemoryCache Cache { get; set; }
 
+        private static readonly JsonSerializerOptions SharedSerializationOptions = SerializationOptions;
+
         public static JsonSerializerOptions SerializationOptions
         {
             get
@@ -55,7 +57,7 @@ namespace MammothCache
             if (expiry != null)
                 cacheEntryOptions.SetSlidingExpiration(expiry.GetValueOrDefault());
 
-            Cache.Set(key, JsonSerializer.Serialize(value, SerializationOptions), cacheEntryOptions);
+            Cache.Set(key, JsonSerializer.Serialize(value, SharedSerializationOptions), cacheEntryOptions);
         }
 
         public void SetRaw(string key, string value, TimeSpan? expiry = null)
@@ -67,9 +69,26 @@ namespace MammothCache
             Cache.Set(key, value, cacheEntryOptions);
         }
 
+        public void SetRaw(string key, string value, DateTimeOffset expiresAt)
+        {
+            MemoryCacheEntryOptions cacheEntryOptions = new();
+            cacheEntryOptions.SetAbsoluteExpiration(expiresAt);
+
+            Cache.Set(key, value, cacheEntryOptions);
+        }
+
         public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null)
         {
             Set(key, value, expiry);
+            return Task.CompletedTask;
+        }
+
+        public void Set<T>(string key, T value, DateTimeOffset expiresAt)
+            => SetRaw(key, JsonSerializer.Serialize(value, SharedSerializationOptions), expiresAt);
+
+        public Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt)
+        {
+            Set(key, value, expiresAt);
             return Task.CompletedTask;
         }
 

@@ -1,5 +1,14 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+  </Folder>
+  <Folder Name="/tests/">
+    <File Path="../tests/Directory.Build.props" />
+    <Project Path="../tests/MammothCache.InMemory.Tests/MammothCache.InMemory.Tests.csproj" />
+    <Project Path="../tests/MammothCache.Redis.Tests/MammothCache.Redis.Tests.csproj" />
+  </Folder>
+  <Project Path="MammothCache/MammothCache.csproj" />
   <Project Path="MammothCache.InMemory/MammothCache.InMemory.csproj" />
   <Project Path="MammothCache.Redis/MammothCache.Redis.csproj" />
-  <Project Path="MammothCache/MammothCache.csproj" />
 </Solution>

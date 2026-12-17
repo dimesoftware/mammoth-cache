@@ -27,6 +27,24 @@ namespace MammothCache
         Task SetAsync<T>(string key, T value, TimeSpan? expiry = null);
 
         /// <summary>
+        /// Sets the value in the cache until a fixed moment, however often it is read
+        /// </summary>
+        /// <typeparam name="T">The type of the value</typeparam>
+        /// <param name="key">The unique key to identify the cache entry</param>
+        /// <param name="value">The value</param>
+        /// <param name="expiresAt">The moment the entry expires</param>
+        void Set<T>(string key, T value, DateTimeOffset expiresAt);
+
+        /// <summary>
+        /// Sets the value in the cache until a fixed moment, however often it is read
+        /// </summary>
+        /// <typeparam name="T">The type of the value</typeparam>
+        /// <param name="key">The unique key to identify the cache entry</param>
+        /// <param name="value">The value</param>
+        /// <param name="expiresAt">The moment the entry expires</param>
+        Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt);
+
+        /// <summary>
         /// Removes the value from the cache
         /// </summary>
         /// <param name="key">The identifier of the cache entry</param>

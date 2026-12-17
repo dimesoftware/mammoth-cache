@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System;
+using System.Text.Json;
 using System.Threading.Tasks;
 using StackExchange.Redis;
 
@@ -35,6 +36,19 @@ namespace MammothCache
         {
             RedisValue value = await _cache.StringGetAsync(GetKey(key));
             return value.ToString();
+        }
+
+        /// <summary>
+        /// Gets the stored text of an entry with the moment it expires, so a copy elsewhere can expire with it.
+        /// </summary>
+        /// <param name="key">The identifier of the cache entry</param>
+        /// <returns>The entry, with a null value when there is none and a null expiry when it never expires</returns>
+        public async Task<RawCacheEntry> GetRawWithExpiryAsync(string key)
+        {
+            RedisValueWithExpiry entry = await _cache.StringGetWithExpiryAsync(GetKey(key));
+            string value = entry.Value.IsNull ? null : entry.Value.ToString();
+            DateTimeOffset? expiresAt = entry.Expiry is TimeSpan expiry ? DateTimeOffset.UtcNow + expiry : null;
+            return new RawCacheEntry(value, expiresAt);
         }
     }
 }

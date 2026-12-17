@@ -1,0 +1,28 @@
+<Project>
+
+	<PropertyGroup>
+		<TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+		<Authors>Dime Software</Authors>
+		<Company>Dime Software</Company>
+		<Product>Mammoth Cache</Product>
+		<Copyright>Copyright © 2026</Copyright>
+		<PackageProjectUrl>https://github.com/dimesoftware/mammoth-cache</PackageProjectUrl>
+		<PackageIcon>logo.png</PackageIcon>
+		<PackageTags>Caching</PackageTags>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<Version>2.1.0</Version>
+		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+		<IncludeSymbols>true</IncludeSymbols>
+		<IncludeSource>true</IncludeSource>
+		<NeutralLanguage>en</NeutralLanguage>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<RepositoryUrl>https://github.com/dimesoftware/mammoth-cache</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="$(MSBuildProjectDirectory)\README.md" Pack="true" PackagePath="\" />
+		<None Include="$(MSBuildProjectDirectory)\img\logo.png" Pack="true" PackagePath="\" Visible="false" />
+	</ItemGroup>
+
+</Project>
