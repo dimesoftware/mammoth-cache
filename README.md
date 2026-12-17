@@ -24,7 +24,7 @@ More seriously though, this library is mostly a decorator that decorates existin
 
 ## About this project
 
-This project provides a framework agnostic `ICache` interface with methods such as `Set<T>`, `Get<T>` and `Remove`, and implementations of it: `InMemoryCacheDecorator` on top of `IMemoryCache`, and `RedisCacheDecorator` on top of StackExchange.Redis.
+This project provides a framework agnostic `ICache` interface with methods such as `Set<T>`, `Get<T>` and `Remove`, and implementations of it: `InMemoryCacheDecorator` on top of `IMemoryCache`, `RedisCacheDecorator` on top of StackExchange.Redis, and `LayeredCacheDecorator`, a memory cache in front of Redis that stays in step across servers.
 
 The primary goal of this project is to decorate existing caching frameworks and abstract the underlying implementations, which may vary greatly. For instance, during development, you may want to use an **in-memory** cache. However, this rarely suffices for production purposes, where you might want to consider **Redis**, just to name one.
 
@@ -32,41 +32,29 @@ Without having to redesign the application, you can create a wrapper of your pre
 
 ## Installation
 
-The code that reads and writes the cache only needs the base package:
-
-```
-dotnet add package MammothCache
-```
-
-The project that wires up the application adds the provider it uses:
+Add the provider the application uses. Each one brings `AddMammothCache` and the `ICache` interface with it:
 
 ```
 dotnet add package MammothCache.InMemory
 dotnet add package MammothCache.Redis
 ```
 
+A class library that only reads and writes the cache needs nothing more than the base package, `MammothCache`.
+
 ## Getting started
 
-Values are stored as JSON, so anything System.Text.Json can serialize can be cached. Register one `ICache` and inject it wherever the cache is used.
+Choose the cache once at startup with `AddMammothCache`, then inject `ICache` wherever it is used. Values are stored as JSON, so anything System.Text.Json can serialize can be cached.
 
 ### In memory
 
 ```csharp
-using MammothCache;
-using Microsoft.Extensions.Caching.Memory;
-
-builder.Services.AddMemoryCache();
-builder.Services.AddSingleton<ICache>(sp => new InMemoryCacheDecorator(sp.GetRequiredService<IMemoryCache>()));
+builder.Services.AddMammothCache(cache => cache.WithInMemory());
 ```
 
 ### Redis
 
 ```csharp
-using MammothCache;
-using StackExchange.Redis;
-
-builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
-builder.Services.AddSingleton<ICache, RedisCacheDecorator>();
+builder.Services.AddMammothCache(cache => cache.WithRedis(builder.Configuration.GetConnectionString("Redis")!));
 ```
 
 with a connection string in `appsettings.json`:
@@ -79,22 +67,52 @@ with a connection string in `appsettings.json`:
 }
 ```
 
+The connection opens on first use. When the application already registers an `IConnectionMultiplexer`, MammothCache uses that one; `cache.WithRedis()` without a connection string requires it.
+
+### A memory cache in front of Redis
+
+With several servers, a memory cache in front of Redis saves a round trip per read:
+
+```csharp
+builder.Services.AddMammothCache(cache => cache.WithRedis(builder.Configuration.GetConnectionString("Redis")!).WithMemoryLayer());
+```
+
+Reads come from memory when they can; a miss reads Redis and keeps a copy. Every write and removal goes to both, and Redis pub/sub tells the other servers to reload or drop their copy. A copy expires when the Redis entry does. Removing by prefix is not available in this setup, because a memory cache cannot list its keys.
+
 ### In memory during development, Redis in production
 
 Only the registration changes; the code that uses `ICache` stays the same.
 
 ```csharp
-if (builder.Environment.IsDevelopment())
+builder.Services.AddMammothCache(cache =>
 {
-    builder.Services.AddMemoryCache();
-    builder.Services.AddSingleton<ICache>(sp => new InMemoryCacheDecorator(sp.GetRequiredService<IMemoryCache>()));
-}
-else
-{
-    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
-    builder.Services.AddSingleton<ICache, RedisCacheDecorator>();
-}
+    if (builder.Environment.IsDevelopment())
+        cache.WithInMemory();
+    else
+        cache.WithRedis(builder.Configuration.GetConnectionString("Redis")!).WithMemoryLayer();
+});
 ```
+
+### Options
+
+```csharp
+builder.Services.AddMammothCache(cache => cache.WithRedis(connectionString, redis => redis.KeyPrefix = "my-app:"));
+```
+
+`KeyPrefix` keeps the keys of applications that share one Redis apart. Every read, write and removal goes through it.
+
+The in-memory cache and the memory layer use the application's `IMemoryCache`, so options set with `builder.Services.AddMemoryCache(...)` apply to them. Leave `SizeLimit` unset: MammothCache entries carry no size.
+
+### Your own cache
+
+Any `ICache` implementation can be registered the same way:
+
+```csharp
+builder.Services.AddMammothCache(cache => cache.WithCache<MyCache>());
+builder.Services.AddMammothCache(cache => cache.WithCache(sp => new MyCache(sp.GetRequiredService<MyDependency>())));
+```
+
+`ICache` is registered once per application; a later `With...` call replaces the earlier one.
 
 ### Using the cache
 
@@ -128,7 +146,7 @@ A miss returns the type's default value: `null` for a class, `0` for an `int`.
 
 ## Expiry
 
-| Call | In memory | Redis |
+| Call | In memory | Redis, with or without a memory layer |
 | --- | --- | --- |
 | `SetAsync(key, value)` | Kept until removed | Kept until removed |
 | `SetAsync(key, value, TimeSpan expiry)` | Kept until it has not been read for `expiry` | Kept for `expiry` |
@@ -144,80 +162,19 @@ await cache.RemoveAsync(["customers", "orders"]);             // several keys
 await cache.RemoveAsync("customers:", exactMatch: false);     // every key starting with "customers:" (Redis only)
 ```
 
-Removing by prefix scans the keys of every Redis server, so keep it for maintenance rather than hot paths. The in-memory cache does not support it and throws `NotSupportedException`.
+Removing by prefix scans the keys of every Redis server, so keep it for maintenance rather than hot paths. The in-memory cache and the memory layer do not support it and throw `NotSupportedException`.
 
-## Prefixing keys
+## Without dependency injection
 
-Several applications sharing one Redis keep their keys apart by overriding `GetKey`:
-
-```csharp
-public sealed class MyAppCache(IConnectionMultiplexer redis) : RedisCacheDecorator(redis)
-{
-    protected override string GetKey(string key) => $"my-app:{key}";
-}
-
-builder.Services.AddSingleton<ICache, MyAppCache>();
-```
-
-Every read, write and removal goes through `GetKey`, including removal by prefix.
-
-## A memory cache in front of Redis
-
-With several servers, a memory cache in front of Redis saves a round trip per read, but each server must drop its copy when another one changes the entry. `RedisCacheDecorator` has a pub/sub channel for that, and `GetRawWithExpiryAsync` returns an entry with the moment it expires, so the memory copy expires with Redis.
+The decorators are plain classes:
 
 ```csharp
-public sealed class LayeredCache
-{
-    private const string Channel = "cache-invalidation";
-    private readonly InMemoryCacheDecorator _memory;
-    private readonly RedisCacheDecorator _redis;
-
-    public LayeredCache(InMemoryCacheDecorator memory, RedisCacheDecorator redis)
-    {
-        _memory = memory;
-        _redis = redis;
-        _redis.Subscribe(Channel, key => _ = RefreshAsync(key));
-    }
-
-    public async Task<T?> GetAsync<T>(string key)
-        => _memory.Contains(key) ? _memory.Get<T>(key) : await _redis.GetAsync<T>(key);
-
-    public async Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt)
-    {
-        await _memory.SetAsync(key, value, expiresAt);
-        await _redis.SetAsync(key, value, expiresAt);
-        await _redis.PublishAsync(Channel, key);
-    }
-
-    public async Task RemoveAsync(string key)
-    {
-        await _memory.RemoveAsync(key);
-        await _redis.RemoveAsync(key);
-        await _redis.PublishAsync(Channel, key);
-    }
-
-    private async Task RefreshAsync(string key)
-    {
-        RawCacheEntry entry = await _redis.GetRawWithExpiryAsync(key);
-        if (string.IsNullOrEmpty(entry.Value))
-            _memory.Remove(key);
-        else if (entry.ExpiresAt is DateTimeOffset expiresAt)
-            _memory.SetRaw(key, entry.Value, expiresAt);
-        else
-            _memory.SetRaw(key, entry.Value);
-    }
-}
+ICache memory = new InMemoryCacheDecorator(new MemoryCache(new MemoryCacheOptions()));
+ICache redis = new RedisCacheDecorator(ConnectionMultiplexer.Connect("localhost:6379"), new RedisCacheOptions { KeyPrefix = "my-app:" });
+ICache layered = new LayeredCacheDecorator(new InMemoryCacheDecorator(new MemoryCache(new MemoryCacheOptions())), new RedisCacheDecorator(ConnectionMultiplexer.Connect("localhost:6379")));
 ```
 
-Register it once per process, so it subscribes once:
-
-```csharp
-builder.Services.AddMemoryCache();
-builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
-builder.Services.AddSingleton(sp => new InMemoryCacheDecorator(sp.GetRequiredService<IMemoryCache>()));
-builder.Services.AddSingleton<RedisCacheDecorator>();
-builder.Services.AddSingleton<LayeredCache>();
-```
+Create one `LayeredCacheDecorator` per process: each instance subscribes to the invalidation channel.
 
 ## Testing
 

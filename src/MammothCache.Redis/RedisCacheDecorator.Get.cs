@@ -10,13 +10,24 @@ namespace MammothCache
         protected readonly IDatabase _cache;
         private readonly IConnectionMultiplexer _connectionMultiplexer;
 
+        private readonly string _keyPrefix;
+
         public RedisCacheDecorator(IConnectionMultiplexer redis)
+            : this(redis, new RedisCacheOptions())
         {
-            _cache = redis.GetDatabase();
-            _connectionMultiplexer = redis;
         }
 
-        protected virtual string GetKey(string key) => key;
+        public RedisCacheDecorator(IConnectionMultiplexer redis, RedisCacheOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(redis);
+            ArgumentNullException.ThrowIfNull(options);
+
+            _cache = redis.GetDatabase();
+            _connectionMultiplexer = redis;
+            _keyPrefix = options.KeyPrefix ?? "";
+        }
+
+        protected virtual string GetKey(string key) => _keyPrefix + key;
 
         public virtual T Get<T>(string key)
         {
