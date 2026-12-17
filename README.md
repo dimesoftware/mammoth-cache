@@ -1,5 +1,8 @@
 <div align="center">
-    <img src="assets/logo.png" height="300" />
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png" />
+        <img src="assets/logo.png" height="300" alt="Mammoth Cache" />
+    </picture>
 </div>
 
 <div align="center">
