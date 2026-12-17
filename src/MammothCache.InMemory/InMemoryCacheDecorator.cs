@@ -67,9 +67,26 @@ namespace MammothCache
             Cache.Set(key, value, cacheEntryOptions);
         }
 
+        public void SetRaw(string key, string value, DateTimeOffset expiresAt)
+        {
+            MemoryCacheEntryOptions cacheEntryOptions = new();
+            cacheEntryOptions.SetAbsoluteExpiration(expiresAt);
+
+            Cache.Set(key, value, cacheEntryOptions);
+        }
+
         public Task SetAsync<T>(string key, T value, TimeSpan? expiry = null)
         {
             Set(key, value, expiry);
+            return Task.CompletedTask;
+        }
+
+        public void Set<T>(string key, T value, DateTimeOffset expiresAt)
+            => SetRaw(key, JsonSerializer.Serialize(value, SerializationOptions), expiresAt);
+
+        public Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt)
+        {
+            Set(key, value, expiresAt);
             return Task.CompletedTask;
         }
 

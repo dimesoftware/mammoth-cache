@@ -26,11 +26,21 @@ The primary goal of this project is to decorate existing caching frameworks and 
 
 Without having to redesign the application, you can create a wrapper of your preferred caching framework and inject it into the application with the `ICache` interface.
 
+## Expiry
+
+`Set<T>(key, value, TimeSpan expiry)` keeps an in-memory entry until it has not been read for that long, and a Redis entry for that long.
+`Set<T>(key, value, DateTimeOffset expiresAt)` keeps the entry until that moment in both, however often it is read; a moment in the past removes the entry.
+
 ## Build and Test
 
-- Run dotnet restore
-- Run dotnet build
-- Run dotnet test
+- `dotnet build src/MammothCache.slnx`
+- `dotnet test src/MammothCache.slnx`
+
+The integration tests need a Redis at `localhost:6379`, or the connection string in `MAMMOTHCACHE_REDIS`. Without one, skip them with `--filter "Category!=Integration"`.
+
+## Releasing
+
+Publishing a GitHub release pushes the packages to nuget.org: tag `v2.1.0` releases every package, `MammothCache.Redis/v2.1.0` only that one. See `.github/workflows/publish.yml`.
 
 ## Installation
 
